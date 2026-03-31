@@ -1,5 +1,5 @@
 <?php 
-require 'config/database.php';
+include 'config/database.php';
 
 // 🔥 PERFECT QUERY - No column alias issues
 try {
