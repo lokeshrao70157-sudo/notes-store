@@ -1,18 +1,52 @@
-<?php 
-include 'config/database.php';
+<?php
+// 🔥 SINGLE FILE Notes-Store App - Ready for GitHub!
+session_start();
 
-// 🔥 PERFECT QUERY - No column alias issues
+$host = 'localhost';
+$dbname = 'notes_store';
+$username = 'root';
+$password = '';
+
 try {
-    $stmt = $pdo->query("SELECT * FROM ebooks WHERE status='active' ORDER BY price");
-    $ebooks = $stmt->fetchAll(PDO::FETCH_ASSOC);
-} catch(Exception $e) {
-    $ebooks = []; // Empty array if error
+    $pdo = new PDO("mysql:host=$host;dbname=$dbname", $username, $password);
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+} catch(PDOException $e) {
+    $pdo = null;
+    $ebooks = [];
 }
 
-// 🔥 ALL BOOKS SHOW AS AVAILABLE - No PDF check needed
+function getUserByPhone($pdo, $phone) {
+    if (!$pdo) return null;
+    $stmt = $pdo->prepare("SELECT * FROM users WHERE phone = ?");
+    $stmt->execute([$phone]);
+    return $stmt->fetch(PDO::FETCH_ASSOC);
+}
+
+function createUser($pdo, $phone, $name = '', $branch = '') {
+    if (!$pdo) return;
+    $stmt = $pdo->prepare("INSERT IGNORE INTO users (phone, name, branch) VALUES (?, ?, ?)");
+    $stmt->execute([$phone, $name, $branch]);
+}
+
+// 🔥 Get current page
+$page = $_GET['page'] ?? 'home';
+
+// 🔥 Fetch ebooks data
+if ($pdo) {
+    try {
+        $stmt = $pdo->query("SELECT * FROM ebooks WHERE status='active' ORDER BY price");
+        $ebooks = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch(Exception $e) {
+        $ebooks = [];
+    }
+} else {
+    $ebooks = [];
+}
+
+// 🔥 Force all books available
 foreach($ebooks as &$book) {
-    $book['is_pdf_available'] = true; // Force available
-    $book['actual_pdf_path'] = ''; // Not needed
+    $book['is_pdf_available'] = true;
+    $book['actual_pdf_path'] = '';
 }
 ?>
 
@@ -21,7 +55,7 @@ foreach($ebooks as &$book) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>📚 Notes-Store - Complete Bundles</title>
+    <title>📚 Notes-Store - Complete Study Bundles</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -50,15 +84,18 @@ foreach($ebooks as &$book) {
             -webkit-background-clip: text; -webkit-text-fill-color: transparent; 
         }
         .nav-menu { display: flex; list-style: none; gap: 3rem; }
-        .nav-menu a { color: #fff; text-decoration: none; font-weight: 500; position: relative; transition: all 0.3s; }
+        .nav-menu a { 
+            color: #fff; text-decoration: none; font-weight: 500; 
+            position: relative; transition: all 0.3s; padding: 10px 0;
+        }
         .nav-menu a:hover, .nav-menu a.active { color: #00d4ff; }
         .nav-menu a::after { 
             content: ''; position: absolute; width: 0; height: 2px; 
-            bottom: -5px; left: 0; 
+            bottom: 0; left: 0; 
             background: linear-gradient(45deg, #00d4ff, #ff6b9d); 
             transition: width 0.3s; 
         }
-        .nav-menu a:hover::after { width: 100%; }
+        .nav-menu a:hover::after, .nav-menu a.active::after { width: 100%; }
         .container { max-width: 1400px; margin: 0 auto; padding: 200px 5% 100px; }
         .section-title { 
             font-size: 3.5rem; font-weight: 700; text-align: center; 
@@ -173,9 +210,16 @@ foreach($ebooks as &$book) {
             40% { transform: translateY(-10px); } 
             60% { transform: translateY(-5px); } 
         }
+        .no-db { 
+            text-align: center; padding: 100px 20px; 
+            background: rgba(255,255,255,0.05); border-radius: 20px; margin: 50px 0;
+        }
+        .demo-books {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 2.5rem;
+        }
         @media (max-width: 768px) { 
             .nav-menu { display: none; } 
-            .books-grid { grid-template-columns: 1fr; } 
+            .books-grid, .demo-books { grid-template-columns: 1fr; } 
             .section-title { font-size: 2.5rem; } 
         }
     </style>
@@ -191,97 +235,140 @@ foreach($ebooks as &$book) {
         <div class="nav-container">
             <div class="logo">📚 Notes-Store</div>
             <ul class="nav-menu">
-                <li><a href="index.php">Home</a></li>
-                <li><a href="subjects.php" class="active">Bundles</a></li>
-                <li><a href="my-books.php">My Books</a></li>
+                <li><a href="?page=home" <?php echo $page=='home' ? 'class="active"' : ''; ?>>Home</a></li>
+                <li><a href="?page=bundles" <?php echo $page=='bundles' ? 'class="active"' : ''; ?>>Bundles</a></li>
+                <li><a href="?page=mybooks" <?php echo $page=='mybooks' ? 'class="active"' : ''; ?>>My Books</a></li>
             </ul>
         </div>
     </header>
 
     <div class="container">
-        <h2 class="section-title">
-            <i class="fas fa-crown"></i> Complete Bundles
-            <span style="font-size: 0.4em; display: block; opacity: 0.8;">All Notes Included - Best Value!</span>
-        </h2>
-        
-        <?php if(empty($ebooks)): ?>
-            <div style="text-align: center; padding: 50px; font-size: 1.5rem;">
-                <i class="fas fa-database" style="font-size: 5rem; color: #666; margin-bottom: 20px;"></i>
-                No bundles available yet!
+        <?php if($page == 'bundles'): ?>
+            <h2 class="section-title">
+                <i class="fas fa-crown"></i> Complete Bundles
+                <span style="font-size: 0.4em; display: block; opacity: 0.8;">All Notes Included - Best Value!</span>
+            </h2>
+            
+            <?php if(empty($ebooks)): ?>
+                <div class="no-db">
+                    <i class="fas fa-database" style="font-size: 5rem; color: #666; margin-bottom: 20px;"></i>
+                    <h3>No bundles in database</h3>
+                    <p style="opacity: 0.7;">Demo books shown below 🔥</p>
+                </div>
+                <div class="demo-books">
+                    <?php 
+                    $demoBooks = [
+                        ['title' => 'Complete B.Tech CSE Bundle', 'price' => 299, 'is_bundle' => 1],
+                        ['title' => 'All Semesters Notes Pack', 'price' => 499, 'is_bundle' => 1],
+                        ['title' => 'Ultimate Engineering Bundle', 'price' => 799, 'is_bundle' => 1]
+                    ];
+                    foreach($demoBooks as $book): 
+                        $amount = $book['price'];
+                        $upi_id = "7015752614@fam";
+                        $book_name = urlencode($book['title']);
+                        $whatsapp_msg = "🔥 *NOTES-STORE PAYMENT* 🔥%0A%0A📚 *Book:* " . $book_name . "%0A💰 *Amount:* ₹" . $amount . "%0A📱 *UPI ID:* " . $upi_id . "%0A⚡ *Send UPI Screenshot after payment*%0A*Get instant download password!* 😎";
+                        $whatsapp_link = "https://wa.me/917015752614?text=" . $whatsapp_msg;
+                    ?>
+                        <div class="book-card">
+                            <div class="bundle-badge"><i class="fas fa-gift"></i> BUNDLE</div>
+                            <div class="status-badge">✅ READY TO DOWNLOAD</div>
+                            <i class="fas fa-file-archive book-icon"></i>
+                            <div class="book-title"><?php echo htmlspecialchars($book['title']); ?></div>
+                            <div class="bundle-info">
+                                <i class="fas fa-check-circle"></i> Complete Notes Package
+                            </div>
+                            <div class="price">₹<?php echo number_format($book['price'], 2); ?></div>
+                            <a href="<?php echo $whatsapp_link; ?>" class="buy-btn" target="_blank">
+                                <i class="fas fa-qrcode"></i> 💰 SCAN & PAY
+                            </a>
+                            <div class="payment-instruction">
+                                <div style="font-size: 1.2rem; font-weight: 600; margin-bottom: 10px;">📱 Instant UPI Payment</div>
+                                <div class="upi-details">
+                                    <div><i class="fas fa-mobile-alt"></i> UPI ID: <span class="upi-id"><?php echo $upi_id; ?></span></div>
+                                    <div style="font-size: 0.9rem; opacity: 0.8; margin-top: 5px;">📊 Amount: ₹<?php echo number_format($book['price'], 2); ?></div>
+                                </div>
+                                <div class="whatsapp-number">+91 7015752614</div>
+                                <div style="font-size: 0.9rem; opacity: 0.9;">Click SCAN & PAY → WhatsApp → UPI Scanner → Pay → Send Screenshot → Get Password!</div>
+                                <div class="steps">
+                                    <div class="step"><div class="step-number">1</div>Click SCAN & PAY</div>
+                                    <div class="step"><div class="step-number">2</div>UPI Scanner Opens</div>
+                                    <div class="step"><div class="step-number">3</div>Send Screenshot → Get Password!</div>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php else: ?>
+                <div class="books-grid">
+                    <?php foreach($ebooks as $book): 
+                        $amount = $book['price'];
+                        $upi_id =  "7015752614@fam";
+                        $book_name = urlencode($book['title']);
+                        $whatsapp_msg = "🔥 *NOTES-STORE PAYMENT* 🔥%0A%0A📚 *Book:* " . $book_name . "%0A💰 *Amount:* ₹" . $amount . "%0A📱 *UPI ID:* " . $upi_id . "%0A⚡ *Send UPI Screenshot after payment*%0A*Get instant download password!* 😎";
+                        $whatsapp_link = "https://wa.me/917015752614?text=" . $whatsapp_msg;
+                    ?>
+                        <div class="book-card">
+                            <?php if($book['is_bundle']): ?>
+                                <div class="bundle-badge"><i class="fas fa-gift"></i> BUNDLE</div>
+                            <?php endif; ?>
+                            <div class="status-badge">✅ READY TO DOWNLOAD</div>
+                            <i class="fas fa-file-archive book-icon"></i>
+                            <div class="book-title"><?php echo htmlspecialchars($book['title']); ?></div>
+                            <?php if($book['is_bundle']): ?>
+                                <div class="bundle-info">
+                                    <i class="fas fa-check-circle"></i> Complete Notes Package
+                                </div>
+                            <?php endif; ?>
+                            <div class="price">₹<?php echo number_format($book['price'], 2); ?></div>
+                            <a href="<?php echo $whatsapp_link; ?>" class="buy-btn" target="_blank">
+                                <i class="fas fa-qrcode"></i> 💰 SCAN & PAY
+                            </a>
+                            <div class="payment-instruction">  
+                                <div style="font-size: 1.2rem; font-weight: 600; margin-bottom: 10px;">📱 Instant UPI Payment</div>
+                                <div class="upi-details">
+                                    <div><i class="fas fa-mobile-alt"></i> UPI ID: <span class="upi-id"><?php echo $upi_id; ?></span></div>
+                                    <div style="font-size: 0.9rem; opacity: 0.8; margin-top: 5px;">📊 Amount: ₹<?php echo number_format($book['price'], 2); ?></div>
+                                </div>
+                                <div class="whatsapp-number">+91 7015752614</div>
+                                <div style="font-size: 0.9rem; opacity: 0.9;">Click SCAN & PAY → WhatsApp → UPI Scanner → Pay → Send Screenshot → Get Password!</div>
+                                <div class="steps">
+                                    <div class="step"><div class="step-number">1</div>Click SCAN & PAY</div>
+                                    <div class="step"><div class="step-number">2</div>UPI Scanner Opens</div>
+                                    <div class="step"><div class="step-number">3</div>Send Screenshot → Get Password!</div>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        <?php elseif($page == 'mybooks'): ?>
+            <h2 class="section-title">
+                <i class="fas fa-book"></i> My Books
+                <span style="font-size: 0.4em; display: block; opacity: 0.8;">Your Purchased Notes - Download Here!</span>
+            </h2>
+            <div style="text-align: center; padding: 50px 20px; background: rgba(255,255,255,0.05); border-radius: 20px;">
+                <i class="fas fa-lock" style="font-size: 5rem; color: #666; margin-bottom: 20px;"></i>
+                <h3>Access Restricted</h3>
+                <p style="opacity: 0.7;">Please contact us on WhatsApp to get your purchased notes! 📱</p>
+                <a href="https://wa.me/917015752614" class="buy-btn" target="_blank" style="margin-top: 20px;">
+                    <i class="fab fa-whatsapp"></i> Contact Support
+                </a>
             </div>
         <?php else: ?>
-            <div class="books-grid">
-                <?php foreach($ebooks as $book): 
-                    // 🔥 UPI PAYMENT MESSAGE WITH SCANNER REQUEST
-                    $amount = $book['price'];
-                    $upi_id = "7015752614@fam"; // Change this to your UPI ID
-                    $book_name = urlencode($book['title']);
-                    $whatsapp_msg = "🔥 *NOTES-STORE PAYMENT* 🔥%0A%0A" .
-                                  "📚 *Book:* " . $book_name . "%0A" .
-                                  "💰 *Amount:* ₹" . $amount . "%0A%0A" .
-                                  "📱 *UPI ID:* " . $upi_id . "%0A%0A" .
-                                  "⚡ *Send UPI Screenshot after payment*%0A" .
-                                  "*Get instant download password!* 😎";
-                    
-                    $whatsapp_link = "https://wa.me/917015752614?text=" . $whatsapp_msg;
-                ?>
-                    <div class="book-card">
-                        <?php if(($book['is_bundle'] ?? 0) == 1): ?>
-                        <div class="bundle-badge">
-                            <i class="fas fa-gift"></i> BUNDLE
-                        </div>
-                        <?php endif; ?>
-                        
-                        <!-- 🔥 ALL SHOW AS AVAILABLE -->
-                        <div class="status-badge">
-                            ✅ READY TO DOWNLOAD
-                        </div>
-                        
-                        <i class="fas fa-file-archive book-icon"></i>
-                        <div class="book-title"><?php echo htmlspecialchars($book['title']); ?></div>
-                        <div class="bundle-info">
-                            <i class="fas fa-check-circle"></i> 
-                            Complete Notes Package
-                        </div>
-                        <div class="price">₹<?php echo number_format($book['price'], 2); ?></div>
-                        
-                        <a href="<?php echo $whatsapp_link; ?>" class="buy-btn" target="_blank">
-                            <i class="fas fa-qrcode"></i> 💰 SCAN & PAY
-                        </a>
-                        
-                        <div class="payment-instruction">
-                            <div style="font-size: 1.2rem; font-weight: 600; margin-bottom: 10px;">
-                                📱 Instant UPI Payment
-                            </div>
-                            <div class="upi-details">
-                                <div><i class="fas fa-mobile-alt"></i> UPI ID: <span class="upi-id"><?php echo $upi_id; ?></span></div>
-                                <div style="font-size: 0.9rem; opacity: 0.8; margin-top: 5px;">
-                                    📊 Amount: ₹<?php echo number_format($book['price'], 2); ?>
-                                </div>
-                            </div>
-                            <div class="whatsapp-number">+91 7015752614</div>
-                            <div style="font-size: 0.9rem; opacity: 0.9;">
-                                Click SCAN & PAY → WhatsApp → UPI Scanner opens → Pay → Send Screenshot → Get Password!
-                            </div>
-                            <div class="steps">
-                                <div class="step">
-                                    <div class="step-number">1</div>
-                                    Click SCAN & PAY
-                                </div>
-                                <div class="step">
-                                    <div class="step-number">2</div>
-                                    UPI Scanner Opens
-                                </div>
-                                <div class="step">
-                                    <div class="step-number">3</div>
-                                    Send Screenshot → Get Password!
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
+            <h2 class="section-title">
+                <i class="fas fa-home"></i> Welcome to Notes-Store
+                <span style="font-size: 0.4em; display: block; opacity: 0.8;">Your Ultimate Destination for Study Notes!</span>
+            </h2>
+            <div style="text-align: center; padding: 50px 20px; background: rgba(255,255,255,0.05); border-radius: 20px;">
+                <i class="fas fa-info-circle" style="font-size: 5rem; color: #666; margin-bottom: 20px;"></i>
+                <h3>Explore Our Bundles</h3>
+                <p style="opacity: 0.7;">Click on the "Bundles" tab to view our complete study bundles with instant download options! 📚</p>
+                <a href="?page=bundles" class="buy-btn" style="margin-top: 20px;">
+                    <i class="fas fa-crown"></i> View Bundles
+                </a>
             </div>
         <?php endif; ?>
     </div>
 </body>
 </html>
+
